@@ -15,13 +15,21 @@ Deno.serve(async req=>{
    if(error||!user?.email)return new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:C});
    userEmail=user.email;
   }
-  const {type,to,data={}}=await req.json();
-  if(!TYPES.has(type))return new Response(JSON.stringify({error:'Unsupported email template'}),{status:400,headers:C});
-  const recipients=isService?(Array.isArray(to)?to:[to]):[userEmail];
-  if(!recipients.length||recipients.some((x:unknown)=>typeof x!=='string'||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))return new Response(JSON.stringify({error:'Invalid recipient'}),{status:400,headers:C});
+  const rawBody=await req.text();
+  if(rawBody.length>16384)return new Response(JSON.stringify({error:'Request payload too large'}),{status:413,headers:C});
+  const body=JSON.parse(rawBody);
+  if(!body||typeof body!=='object'||Array.isArray(body))return new Response(JSON.stringify({error:'Invalid request body'}),{status:400,headers:C});
+  const {type,to,data={}}=body;
+  if(typeof type!=='string'||!TYPES.has(type))return new Response(JSON.stringify({error:'Unsupported email template'}),{status:400,headers:C});
+  if(!data||typeof data!=='object'||Array.isArray(data))return new Response(JSON.stringify({error:'Invalid template data'}),{status:400,headers:C});
+  const requestedRecipients=isService?(Array.isArray(to)?to:[to]):[userEmail];
+  if(!requestedRecipients.length||requestedRecipients.length>10||requestedRecipients.some((x:unknown)=>typeof x!=='string'||! /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x.trim())))return new Response(JSON.stringify({error:'Invalid recipient'}),{status:400,headers:C});
+  const recipients=[...new Set(requestedRecipients.map((x:string)=>x.trim().toLowerCase()))];
+  if(!recipients.length||recipients.length>10)return new Response(JSON.stringify({error:'Invalid recipient'}),{status:400,headers:C});
   const labels:Record<string,string>={password_reset:'Réinitialisation de mot de passe',welcome:'Bienvenue sur SHIFA',appointment_confirmation:'Confirmation de rendez-vous',appointment_reminder:'Rappel de rendez-vous',appointment_cancelled:'Annulation de rendez-vous',lab_result_ready:'Résultats disponibles',lab_result_notification:'Résultats disponibles',prescription_dispensed:'Ordonnance dispensée',shifa_card_shipped:'SHIFA Card expédiée',access_verification_log:'Accès à votre dossier SHIFA',consultation_invitation:'Invitation à une consultation'};
   const subject=labels[type];const safeName=escape(data.name||data.patientName||'');
-  const detail=Object.entries(data).filter(([k])=>!/(token|password|secret|medical|diagnosis|result|prescription|dosage|record|dossier)/i.test(k)).slice(0,12).map(([k,v])=>'<li><b>'+escape(k)+'</b>: '+escape(typeof v==='object'?JSON.stringify(v):v)+'</li>').join('');
+  const safeFields:Record<string,string>={appointmentDate:'Date',appointmentTime:'Heure',practitionerName:'Professionnel',facilityName:'Établissement',reference:'Référence',status:'Statut'};
+  const detail=Object.entries(safeFields).filter(([key])=>Object.prototype.hasOwnProperty.call(data,key)).map(([key,label])=>{const value=data[key];if(typeof value!=='string'&&typeof value!=='number')return '';return '<li><b>'+escape(label)+'</b>: '+escape(String(value).slice(0,160))+'</li>';}).filter(Boolean).join('');
   const html='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px"><h1>SHIFA Health OS</h1><h2>'+escape(subject)+'</h2><p>Bonjour '+safeName+',</p><p>'+escape(subject)+'.</p><ul>'+detail+'</ul><p>Connectez-vous à votre espace SHIFA pour consulter les informations sécurisées.</p></div>';
   const key=Deno.env.get('RESEND_API_KEY');if(!key)throw new Error('Email provider not configured');
   const resp=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from:Deno.env.get('RESEND_FROM_EMAIL')||'onboarding@resend.dev',to:recipients,subject,html})});
