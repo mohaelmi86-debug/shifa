@@ -18,22 +18,43 @@ Deno.serve(async req=>{
   if(payErr||!payment)return new Response(JSON.stringify({error:'Payment record not found'}),{status:404,headers:C});
   if(Number(payment.amount)*100!==pi.amount||String(payment.currency).toLowerCase()!==pi.currency.toLowerCase()||pi.metadata.price_amount!==String(pi.amount)||pi.metadata.price_currency!==pi.currency)return new Response(JSON.stringify({error:'Payment amount/currency integrity check failed'}),{status:409,headers:C});
   if(pi.status!=='succeeded')return new Response(JSON.stringify({success:false,status:pi.status}),{headers:C});
-  if(payment.status==='completed'){
-   const {data:existing}=await db.from('invoices').select('id,invoice_number').eq('payment_id',payment.id).maybeSingle();
-   return new Response(JSON.stringify({success:true,status:'completed',invoiceId:existing?.id||null,invoiceNumber:existing?.invoice_number||null,idempotent:true}),{headers:C});
-  }
   const {data:profile}=await db.from('user_profiles').select('organization_id,full_name,email').eq('id',user.id).maybeSingle();
   const now=new Date().toISOString();
+  const planId=pi.metadata.plan_id||String(payment.metadata?.plan_id||'');const p=PLAN[planId];
+  if(payment.status==='completed'){
+   let {data:invoice,error:invoiceLookupErr}=await db.from('invoices').select('id,invoice_number').eq('payment_id',payment.id).maybeSingle();
+   if(invoiceLookupErr)return new Response(JSON.stringify({error:'Invoice status could not be checked; retry confirmation'}),{status:503,headers:C});
+   if(!invoice){
+    const amount=Number(payment.amount);
+    const {data:createdInvoice,error:invErr}=await db.from('invoices').insert({invoice_number:'SH-'+crypto.randomUUID().slice(0,8).toUpperCase(),user_id:user.id,organization_id:profile?.organization_id||null,payment_id:payment.id,status:'paid',subtotal:amount,tax_amount:0,discount_amount:0,total:amount,currency:payment.currency,paid_at:now,country_code:'FR',language_code:'fr',billing_name:profile?.full_name||'',line_items:[{description:'Abonnement SHIFA '+planId,quantity:1,unit_price:amount,total:amount}],notes:'Facture SHIFA Health — régime fiscal à confirmer.',legal_disclaimer:'Montant facturé; traitement TVA à valider selon le pays, le statut du client et le régime applicable.'}).select('id,invoice_number').single();
+    invoice=createdInvoice;
+    if(invErr||!invoice){
+     const {data:recoveredInvoice}=await db.from('invoices').select('id,invoice_number').eq('payment_id',payment.id).maybeSingle();
+     if(!recoveredInvoice)return new Response(JSON.stringify({success:false,status:'completed',invoicePending:true,error:'Invoice creation is pending; retry confirmation'}),{status:503,headers:C});
+     invoice=recoveredInvoice;
+    }
+   }
+   if(p){
+    const {data:existingSubscription,error:subLookupErr}=await db.from('subscriptions').select('id').eq('user_id',user.id).contains('metadata',{payment_intent_id:pi.id}).maybeSingle();
+    if(subLookupErr)return new Response(JSON.stringify({success:false,status:'completed',subscriptionPending:true,error:'Subscription status could not be checked; retry confirmation'}),{status:503,headers:C});
+    if(!existingSubscription){
+     const start=new Date();const end=new Date(start.getTime()+p.days*86400000);
+     const {error:subErr}=await db.from('subscriptions').upsert({user_id:user.id,organization_id:profile?.organization_id||null,plan:p.plan,status:'active',billing_cycle:p.cycle,amount:Number(payment.amount),currency:payment.currency,current_period_start:start.toISOString(),current_period_end:end.toISOString(),metadata:{plan_id:planId,payment_intent_id:pi.id},updated_at:now},{onConflict:'user_id'});
+     if(subErr)return new Response(JSON.stringify({success:false,status:'completed',subscriptionPending:true,error:'Subscription activation is pending; retry confirmation'}),{status:503,headers:C});
+    }
+   }
+   return new Response(JSON.stringify({success:true,status:'completed',invoiceId:invoice.id,invoiceNumber:invoice.invoice_number,subscriptionActivated:!!p,idempotent:true}),{headers:C});
+  }
   const {data:updated,error:updateErr}=await db.from('payments').update({status:'completed',stripe_charge_id:typeof pi.latest_charge==='string'?pi.latest_charge:null,processed_at:now,updated_at:now}).eq('id',payment.id).eq('status','pending').select('id').maybeSingle();
   if(updateErr||!updated)return new Response(JSON.stringify({error:'Payment state conflict; contact support'}),{status:409,headers:C});
   const amount=Number(payment.amount),subtotal=amount,tax=0;
   const planId=pi.metadata.plan_id||String(payment.metadata?.plan_id||'');const p=PLAN[planId];
   const {data:invoice,error:invErr}=await db.from('invoices').insert({invoice_number:'SH-'+crypto.randomUUID().slice(0,8).toUpperCase(),user_id:user.id,organization_id:profile?.organization_id||null,payment_id:payment.id,status:'paid',subtotal,tax_amount:tax,discount_amount:0,total:amount,currency:payment.currency,paid_at:now,country_code:'FR',language_code:'fr',billing_name:profile?.full_name||'',line_items:[{description:'Abonnement SHIFA '+planId,quantity:1,unit_price:subtotal,total:subtotal}],notes:'Facture SHIFA Health — régime fiscal à confirmer.',legal_disclaimer:'Montant facturé; traitement TVA à valider selon le pays, le statut du client et le régime applicable.'}).select('id,invoice_number').single();
-  if(invErr){console.error('invoice insert failed',invErr);return new Response(JSON.stringify({success:true,status:'completed',invoicePending:true}),{headers:C});}
+  if(invErr){console.error('invoice insert failed',invErr);return new Response(JSON.stringify({success:false,status:'completed',invoicePending:true,error:'Invoice creation is pending; retry confirmation'}),{status:503,headers:C});}
   if(p){
    const start=new Date();const end=new Date(start.getTime()+p.days*86400000);
    const {error:subErr}=await db.from('subscriptions').upsert({user_id:user.id,organization_id:profile?.organization_id||null,plan:p.plan,status:'active',billing_cycle:p.cycle,amount,currency:payment.currency,current_period_start:start.toISOString(),current_period_end:end.toISOString(),metadata:{plan_id:planId,payment_intent_id:pi.id},updated_at:now},{onConflict:'user_id'});
-   if(subErr)console.error('subscription activation error',subErr);
+   if(subErr){console.error('subscription activation error',subErr);return new Response(JSON.stringify({success:false,status:'completed',subscriptionPending:true,error:'Subscription activation is pending; retry confirmation'}),{status:503,headers:C});}
   }
   return new Response(JSON.stringify({success:true,status:'completed',invoiceId:invoice.id,invoiceNumber:invoice.invoice_number,subscriptionActivated:!!p}),{headers:C});
  }catch(e){console.error('confirm-payment error',e);return new Response(JSON.stringify({error:'Payment confirmation failed'}),{status:500,headers:C});}
