@@ -48,7 +48,6 @@ Deno.serve(async req=>{
   const {data:updated,error:updateErr}=await db.from('payments').update({status:'completed',stripe_charge_id:typeof pi.latest_charge==='string'?pi.latest_charge:null,processed_at:now,updated_at:now}).eq('id',payment.id).eq('status','pending').select('id').maybeSingle();
   if(updateErr||!updated)return new Response(JSON.stringify({error:'Payment state conflict; contact support'}),{status:409,headers:C});
   const amount=Number(payment.amount),subtotal=amount,tax=0;
-  const planId=pi.metadata.plan_id||String(payment.metadata?.plan_id||'');const p=PLAN[planId];
   const {data:invoice,error:invErr}=await db.from('invoices').insert({invoice_number:'SH-'+crypto.randomUUID().slice(0,8).toUpperCase(),user_id:user.id,organization_id:profile?.organization_id||null,payment_id:payment.id,status:'paid',subtotal,tax_amount:tax,discount_amount:0,total:amount,currency:payment.currency,paid_at:now,country_code:'FR',language_code:'fr',billing_name:profile?.full_name||'',line_items:[{description:'Abonnement SHIFA '+planId,quantity:1,unit_price:subtotal,total:subtotal}],notes:'Facture SHIFA Health — régime fiscal à confirmer.',legal_disclaimer:'Montant facturé; traitement TVA à valider selon le pays, le statut du client et le régime applicable.'}).select('id,invoice_number').single();
   if(invErr){console.error('invoice insert failed',invErr);return new Response(JSON.stringify({success:false,status:'completed',invoicePending:true,error:'Invoice creation is pending; retry confirmation'}),{status:503,headers:C});}
   if(p){
