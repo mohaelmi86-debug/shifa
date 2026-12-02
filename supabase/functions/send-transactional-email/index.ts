@@ -24,7 +24,7 @@ Deno.serve(async req=>{
   if(!data||typeof data!=='object'||Array.isArray(data))return new Response(JSON.stringify({error:'Invalid template data'}),{status:400,headers:C});
   const requestedRecipients=isService?(Array.isArray(to)?to:[to]):[userEmail];
   if(!requestedRecipients.length||requestedRecipients.length>10||requestedRecipients.some((x:unknown)=>typeof x!=='string'||! /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(x.trim())))return new Response(JSON.stringify({error:'Invalid recipient'}),{status:400,headers:C});
-  const recipients=[...new Set(requestedRecipients.map((x:string)=>x.trim().toLowerCase()))];
+  const recipients=[...new Set(requestedRecipients.map((x)=>String(x).trim().toLowerCase()))];
   if(!recipients.length||recipients.length>10)return new Response(JSON.stringify({error:'Invalid recipient'}),{status:400,headers:C});
   const labels:Record<string,string>={password_reset:'Réinitialisation de mot de passe',welcome:'Bienvenue sur SHIFA',appointment_confirmation:'Confirmation de rendez-vous',appointment_reminder:'Rappel de rendez-vous',appointment_cancelled:'Annulation de rendez-vous',lab_result_ready:'Résultats disponibles',lab_result_notification:'Résultats disponibles',prescription_dispensed:'Ordonnance dispensée',shifa_card_shipped:'SHIFA Card expédiée',access_verification_log:'Accès à votre dossier SHIFA',consultation_invitation:'Invitation à une consultation'};
   const subject=labels[type];const safeName=escape(data.name||data.patientName||'');
