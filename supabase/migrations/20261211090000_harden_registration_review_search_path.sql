@@ -18,6 +18,9 @@ ALTER FUNCTION private.clinical_scope_guard(uuid, uuid)
 ALTER FUNCTION private.is_org_admin_for(uuid)
   SET search_path = '';
 
+ALTER FUNCTION private.is_clinical_role()
+  SET search_path = '';
+
 ALTER FUNCTION private.is_platform_admin()
   SET search_path = '';
 
