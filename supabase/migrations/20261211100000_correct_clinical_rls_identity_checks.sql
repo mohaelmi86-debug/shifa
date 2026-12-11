@@ -56,3 +56,15 @@ COMMENT ON POLICY lab_results_professional_update ON public.lab_results IS
   'Professional may update results only under their own active professional record and an organization they belong to.';
 COMMENT ON POLICY health_records_patient_insert ON public.health_records IS
   'Patient may add a personal health record only to the patient row linked to their authenticated account.';
+
+-- Patient document ownership uses patients.id, not auth.uid().
+DROP POLICY IF EXISTS patient_documents_owner_all ON public.patient_documents;
+CREATE POLICY patient_documents_owner_all
+  ON public.patient_documents
+  FOR ALL
+  TO public
+  USING (private.owns_patient_record(patient_id))
+  WITH CHECK (private.owns_patient_record(patient_id));
+
+COMMENT ON POLICY patient_documents_owner_all ON public.patient_documents IS
+  'Patient document owner is resolved through patients.user_id; patient_id is not an auth user UUID.';
