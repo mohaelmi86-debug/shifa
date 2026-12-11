@@ -1,6 +1,6 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2';
 declare const Deno:{env:{get(k:string):string|undefined}};
-const C={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json'};
+const C={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 const escape=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const TYPES=new Set(['password_reset','welcome','appointment_confirmation','appointment_reminder','appointment_cancelled','lab_result_ready','lab_result_notification','prescription_dispensed','shifa_card_shipped','access_verification_log','consultation_invitation']);
 Deno.serve(async req=>{
@@ -17,9 +17,10 @@ Deno.serve(async req=>{
   }
   const rawBody=await req.text();
   if(rawBody.length>16384)return new Response(JSON.stringify({error:'Request payload too large'}),{status:413,headers:C});
-  const body=JSON.parse(rawBody);
+  let body:unknown;
+  try{body=JSON.parse(rawBody);}catch{return new Response(JSON.stringify({error:'Invalid JSON body'}),{status:400,headers:C});}
   if(!body||typeof body!=='object'||Array.isArray(body))return new Response(JSON.stringify({error:'Invalid request body'}),{status:400,headers:C});
-  const {type,to,data={}}=body;
+  const {type,to,data={}}=body as Record<string,unknown>;
   if(typeof type!=='string'||!TYPES.has(type))return new Response(JSON.stringify({error:'Unsupported email template'}),{status:400,headers:C});
   if(!data||typeof data!=='object'||Array.isArray(data))return new Response(JSON.stringify({error:'Invalid template data'}),{status:400,headers:C});
   const requestedRecipients=isService?(Array.isArray(to)?to:[to]):[userEmail];
@@ -29,7 +30,7 @@ Deno.serve(async req=>{
   const labels:Record<string,string>={password_reset:'Réinitialisation de mot de passe',welcome:'Bienvenue sur SHIFA',appointment_confirmation:'Confirmation de rendez-vous',appointment_reminder:'Rappel de rendez-vous',appointment_cancelled:'Annulation de rendez-vous',lab_result_ready:'Résultats disponibles',lab_result_notification:'Résultats disponibles',prescription_dispensed:'Ordonnance dispensée',shifa_card_shipped:'SHIFA Card expédiée',access_verification_log:'Accès à votre dossier SHIFA',consultation_invitation:'Invitation à une consultation'};
   const subject=labels[type];const safeName=escape(data.name||data.patientName||'');
   const safeFields:Record<string,string>={appointmentDate:'Date',appointmentTime:'Heure',practitionerName:'Professionnel',facilityName:'Établissement',reference:'Référence',status:'Statut'};
-  const detail=Object.entries(safeFields).filter(([key])=>Object.prototype.hasOwnProperty.call(data,key)).map(([key,label])=>{const value=data[key];if(typeof value!=='string'&&typeof value!=='number')return '';return '<li><b>'+escape(label)+'</b>: '+escape(String(value).slice(0,160))+'</li>';}).filter(Boolean).join('');
+  const detail=Object.entries(safeFields).filter(([key])=>Object.prototype.hasOwnProperty.call(templateData,key)).map(([key,label])=>{const value=templateData[key];if(typeof value!=='string'&&typeof value!=='number')return '';return '<li><b>'+escape(label)+'</b>: '+escape(String(value).slice(0,160))+'</li>';}).filter(Boolean).join('');
   const html='<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px"><h1>SHIFA Health OS</h1><h2>'+escape(subject)+'</h2><p>Bonjour '+safeName+',</p><p>'+escape(subject)+'.</p><ul>'+detail+'</ul><p>Connectez-vous à votre espace SHIFA pour consulter les informations sécurisées.</p></div>';
   const key=Deno.env.get('RESEND_API_KEY');if(!key)throw new Error('Email provider not configured');
   const resp=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({from:Deno.env.get('RESEND_FROM_EMAIL')||'onboarding@resend.dev',to:recipients,subject,html})});
