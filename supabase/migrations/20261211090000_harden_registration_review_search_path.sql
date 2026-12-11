@@ -21,6 +21,15 @@ ALTER FUNCTION private.is_org_admin_for(uuid)
 ALTER FUNCTION private.is_clinical_role()
   SET search_path = '';
 
+ALTER FUNCTION private.is_org_admin()
+  SET search_path = '';
+
+ALTER FUNCTION private.professional_has_patient_consultation(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.user_role()
+  SET search_path = '';
+
 ALTER FUNCTION private.is_platform_admin()
   SET search_path = '';
 
