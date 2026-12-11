@@ -1,12 +1,36 @@
--- SHIFA HEALTH — Harden registration approval SECURITY DEFINER function.
--- This migration is prepared for review and must be applied only after the
--- deployment window and regression checks are approved.
+-- SHIFA HEALTH — Harden SECURITY DEFINER authorization helpers.
+-- Prepared on the backend-sync branch; do not apply to production until the
+-- migration is reviewed and clinical authorization regression tests pass.
 --
--- Every application object referenced by this function is schema-qualified
--- (public.*, private.*, auth.*). An empty search_path prevents object shadowing
--- while preserving the existing authenticated-role EXECUTE grant and the
--- in-function private.is_platform_admin() authorization check.
+-- These functions reference application objects with explicit schema names.
+-- An empty search_path prevents shadow-object resolution in SECURITY DEFINER
+-- execution without changing their signatures, grants, or authorization logic.
+
 ALTER FUNCTION public.review_registration_request(uuid, text, text)
+  SET search_path = '';
+
+ALTER FUNCTION private.belongs_to_org(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.clinical_scope_guard(uuid, uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.is_org_admin_for(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.is_platform_admin()
+  SET search_path = '';
+
+ALTER FUNCTION private.is_platform_admin_user()
+  SET search_path = '';
+
+ALTER FUNCTION private.org_admin_can_access_patient(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.owns_patient_record(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.owns_professional_record(uuid)
   SET search_path = '';
 
 COMMENT ON FUNCTION public.review_registration_request(uuid, text, text) IS
