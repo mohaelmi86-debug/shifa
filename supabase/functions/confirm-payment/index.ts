@@ -11,16 +11,35 @@ Deno.serve(async req=>{
  try{
   const h=req.headers.get('Authorization')||'';if(!h.startsWith('Bearer '))return new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:C});
   const {data:{user},error}=await db.auth.getUser(h.slice(7));if(error||!user)return new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:C});
-  const {paymentIntentId}=await req.json();if(typeof paymentIntentId!=='string'||!paymentIntentId.startsWith('pi_'))return new Response(JSON.stringify({error:'Invalid paymentIntentId'}),{status:400,headers:C});
+  const rawBody=await req.text();
+  if(rawBody.length>8192)return new Response(JSON.stringify({error:'Request payload too large'}),{status:413,headers:C});
+  let body:unknown;
+  try{body=JSON.parse(rawBody);}catch{return new Response(JSON.stringify({error:'Invalid JSON body'}),{status:400,headers:C});}
+  if(!body||typeof body!=='object'||Array.isArray(body))return new Response(JSON.stringify({error:'Invalid request body'}),{status:400,headers:C});
+  const paymentIntentId=(body as Record<string,unknown>).paymentIntentId;
+  if(typeof paymentIntentId!=='string'||!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId))return new Response(JSON.stringify({error:'Invalid paymentIntentId'}),{status:400,headers:C});
   const pi=await stripe.paymentIntents.retrieve(paymentIntentId);
   if(pi.metadata?.user_id!==user.id)return new Response(JSON.stringify({error:'Payment ownership verification failed'}),{status:403,headers:C});
   const {data:payment,error:payErr}=await db.from('payments').select('*').eq('payment_intent_id',pi.id).eq('user_id',user.id).eq('provider','stripe').maybeSingle();
   if(payErr||!payment)return new Response(JSON.stringify({error:'Payment record not found'}),{status:404,headers:C});
-  if(Number(payment.amount)*100!==pi.amount||String(payment.currency).toLowerCase()!==pi.currency.toLowerCase()||pi.metadata.price_amount!==String(pi.amount)||pi.metadata.price_currency!==pi.currency)return new Response(JSON.stringify({error:'Payment amount/currency integrity check failed'}),{status:409,headers:C});
+  const paymentMetadata=(payment.metadata&&typeof payment.metadata==='object')?payment.metadata as Record<string,unknown>:{};
+  if(!Number.isFinite(Number(payment.amount))||Math.round(Number(payment.amount)*100)!==pi.amount||String(payment.currency).toLowerCase()!==pi.currency.toLowerCase()||pi.metadata.price_amount!==String(pi.amount)||pi.metadata.price_currency!==pi.currency||!pi.metadata.price_id||pi.metadata.price_id!==paymentMetadata.price_id||!pi.metadata.plan_id||pi.metadata.plan_id!==paymentMetadata.plan_id)
+   return new Response(JSON.stringify({error:'Payment metadata, amount or currency integrity check failed'}),{status:409,headers:C});
+  if(pi.customer&&typeof pi.customer==='string'){
+   const {data:customerProfile,error:customerProfileErr}=await db.from('user_profiles').select('stripe_customer_id').eq('id',user.id).maybeSingle();
+   if(customerProfileErr||!customerProfile?.stripe_customer_id||customerProfile.stripe_customer_id!==pi.customer)
+    return new Response(JSON.stringify({error:'Stripe customer ownership verification failed'}),{status:403,headers:C});
+  }
   if(pi.status!=='succeeded')return new Response(JSON.stringify({success:false,status:pi.status}),{headers:C});
-  const {data:profile}=await db.from('user_profiles').select('organization_id,full_name,email').eq('id',user.id).maybeSingle();
+  const {data:profile,error:profileErr}=await db.from('user_profiles').select('organization_id,full_name,email,role').eq('id',user.id).maybeSingle();
+  if(profileErr||!profile)return new Response(JSON.stringify({error:'User profile could not be verified'}),{status:403,headers:C});
   const now=new Date().toISOString();
-  const planId=pi.metadata.plan_id||String(payment.metadata?.plan_id||'');const p=PLAN[planId];
+  const planId=String(pi.metadata.plan_id||'');const p=PLAN[planId];
+  if(!p)return new Response(JSON.stringify({error:'Unknown subscription plan'}),{status:409,headers:C});
+  if(planId.startsWith('org_')&&(!profile.organization_id||!['org_admin','platform_admin'].includes(profile.role)))
+   return new Response(JSON.stringify({error:'Organization administrator access required'}),{status:403,headers:C});
+  if(pi.metadata.organization_id!==String(profile.organization_id||''))
+   return new Response(JSON.stringify({error:'Organization ownership verification failed'}),{status:403,headers:C});
   if(payment.status==='completed'){
    let {data:invoice,error:invoiceLookupErr}=await db.from('invoices').select('id,invoice_number').eq('payment_id',payment.id).maybeSingle();
    if(invoiceLookupErr)return new Response(JSON.stringify({error:'Invoice status could not be checked; retry confirmation'}),{status:503,headers:C});
