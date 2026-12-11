@@ -15,7 +15,14 @@ Deno.serve(async req=>{
   if(error||!user) return new Response(JSON.stringify({error:'Unauthorized'}),{status:401,headers:CORS});
   const {data:profile}=await db.from('user_profiles').select('role,organization_id,full_name,email,stripe_customer_id').eq('id',user.id).maybeSingle();
   if(!profile) return new Response(JSON.stringify({error:'Profile missing'}),{status:403,headers:CORS});
-  const body=await req.json(); const planId=String(body.planId||'');
+  const rawBody=await req.text();
+  if(rawBody.length>8192) return new Response(JSON.stringify({error:'Request payload too large'}),{status:413,headers:CORS});
+  let body:unknown;
+  try { body=JSON.parse(rawBody); } catch { return new Response(JSON.stringify({error:'Invalid JSON body'}),{status:400,headers:CORS}); }
+  if(!body||typeof body!=='object'||Array.isArray(body)) return new Response(JSON.stringify({error:'Invalid request body'}),{status:400,headers:CORS});
+  const planId=(body as Record<string,unknown>).planId;
+  if(typeof planId!=='string'||!Object.prototype.hasOwnProperty.call(PLAN_PRICE_ENV,planId)) return new Response(JSON.stringify({error:'Invalid plan'}),{status:400,headers:CORS});
+  if(planId.startsWith('org_') && (!profile.organization_id || !['org_admin','platform_admin'].includes(profile.role))) return new Response(JSON.stringify({error:'Organization administrator access required'}),{status:403,headers:CORS});
   const envName=PLAN_PRICE_ENV[planId]; const priceId=envName?Deno.env.get(envName):undefined;
   if(!priceId) return new Response(JSON.stringify({error:'Plan unavailable or Stripe price not configured'}),{status:400,headers:CORS});
   const price=await stripe.prices.retrieve(priceId);
