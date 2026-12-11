@@ -68,3 +68,22 @@ CREATE POLICY patient_documents_owner_all
 
 COMMENT ON POLICY patient_documents_owner_all ON public.patient_documents IS
   'Patient document owner is resolved through patients.user_id; patient_id is not an auth user UUID.';
+
+-- Keep health-record updates inside an organization the actor is authorized
+-- to manage after the update as well as before it.
+DROP POLICY IF EXISTS health_records_update ON public.health_records;
+CREATE POLICY health_records_update
+  ON public.health_records
+  FOR UPDATE
+  TO public
+  USING (
+    private.belongs_to_org(organization_id)
+    AND private.user_role() = ANY (ARRAY['professional'::text, 'org_admin'::text, 'platform_admin'::text])
+  )
+  WITH CHECK (
+    private.belongs_to_org(organization_id)
+    AND private.user_role() = ANY (ARRAY['professional'::text, 'org_admin'::text, 'platform_admin'::text])
+  );
+
+COMMENT ON POLICY health_records_update ON public.health_records IS
+  'Organization-scoped health-record updates; authorization is rechecked on the resulting row.';
