@@ -44,7 +44,7 @@ export default function HealthSummary() {
       ) : records.length === 0 ? (
         <div className="py-6 text-center">
           <div className="w-11 h-11 rounded-xl mx-auto mb-3 flex items-center justify-center" style={{ backgroundColor: 'var(--muted)' }}>
-            <Icon name="HeartPulseIcon" size={21} style={{ color: 'var(--shifa-blue)' } as any} />
+            <Icon name="HeartIcon" size={21} style={{ color: 'var(--shifa-blue)' } as any} />
           </div>
           <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Votre dossier de santé est prêt</p>
           <p className="text-xs mt-1 max-w-xs mx-auto" style={{ color: 'var(--muted-foreground)' }}>
@@ -58,7 +58,7 @@ export default function HealthSummary() {
         <div className="space-y-2">
           {latestConsultation && (
             <div className="p-3 rounded-xl border flex items-start gap-2" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
-              <Icon name="ClipboardListIcon" size={16} style={{ color: 'var(--shifa-blue)' } as any} />
+              <Icon name="ClipboardDocumentListIcon" size={16} style={{ color: 'var(--shifa-blue)' } as any} />
               <div>
                 <p className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>Dernière consultation</p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>{latestConsultation.title}</p>
@@ -67,7 +67,7 @@ export default function HealthSummary() {
           )}
           {latestPrescription && (
             <div className="p-3 rounded-xl border flex items-start gap-2" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
-              <Icon name="FileCheckIcon" size={16} style={{ color: 'var(--shifa-green)' } as any} />
+              <Icon name="DocumentCheckIcon" size={16} style={{ color: 'var(--shifa-green)' } as any} />
               <div>
                 <p className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>Dernière ordonnance</p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>{latestPrescription.title}</p>
