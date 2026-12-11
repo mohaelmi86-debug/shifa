@@ -12,6 +12,12 @@ ALTER FUNCTION public.review_registration_request(uuid, text, text)
 ALTER FUNCTION private.belongs_to_org(uuid)
   SET search_path = '';
 
+ALTER FUNCTION private.can_access_consultation(uuid)
+  SET search_path = '';
+
+ALTER FUNCTION private.can_access_transfer(uuid)
+  SET search_path = '';
+
 ALTER FUNCTION private.clinical_scope_guard(uuid, uuid)
   SET search_path = '';
 
