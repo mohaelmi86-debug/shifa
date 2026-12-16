@@ -1,10 +1,12 @@
 'use client';
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { useSupabaseRealtime } from '@/lib/hooks/useSupabaseRealtime';
 
 interface Appointment {
   id: string;
+  patient_id: string;
   scheduled_at: string;
   status: string;
   appointment_type: string;
@@ -29,6 +31,7 @@ const statusStyle: Record<string, { dot: string; label: string; rowBg: string }>
 
 export default function TodaySchedule() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const router = useRouter();
 
   const { data: appointments, loading, error } = useSupabaseRealtime<Appointment>({
     table: 'appointments',
@@ -82,7 +85,7 @@ export default function TodaySchedule() {
             return (
               <button
                 key={item.id}
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => { setSelectedId(item.id); if (item.patient_id) router.push(`/consultation-workspace?patientId=${encodeURIComponent(item.patient_id)}&appointmentId=${encodeURIComponent(item.id)}`); }}
                 className="w-full flex items-start gap-3 p-3 rounded-xl border text-left transition-all duration-150"
                 style={{
                   backgroundColor: isSelected ? 'rgba(0, 102, 255, 0.08)' : s.rowBg,
