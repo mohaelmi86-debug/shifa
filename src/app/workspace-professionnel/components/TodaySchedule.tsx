@@ -37,6 +37,11 @@ export default function TodaySchedule() {
     limit: 20,
   });
 
+  const todayKey = new Date().toDateString();
+  const todayAppointments = appointments.filter(item =>
+    new Date(item.scheduled_at).toDateString() === todayKey
+  );
+
   const formatTime = (iso: string) => {
     const d = new Date(iso);
     return `${String(d.getHours()).padStart(2, '0')}h${String(d.getMinutes()).padStart(2, '0')}`;
@@ -49,7 +54,7 @@ export default function TodaySchedule() {
         {loading ? (
           <Skeleton className="h-5 w-20" />
         ) : (
-          <span className="badge-base status-active">{appointments.length} rendez-vous</span>
+          <span className="badge-base status-active">{todayAppointments.length} rendez-vous</span>
         )}
       </div>
 
@@ -62,13 +67,13 @@ export default function TodaySchedule() {
       <div className="flex flex-col gap-1.5 overflow-y-auto scrollbar-thin" style={{ maxHeight: '480px' }}>
         {loading ? (
           [1,2,3,4,5].map(i => <Skeleton key={i} className="h-16 w-full" />)
-        ) : appointments.length === 0 ? (
+        ) : todayAppointments.length === 0 ? (
           <div className="text-center py-8" style={{ color: 'var(--muted-foreground)' }}>
             <Icon name="CalendarDaysIcon" size={32} className="mx-auto mb-2 opacity-30" />
             <p className="text-sm">Aucun rendez-vous aujourd'hui</p>
           </div>
         ) : (
-          appointments.map((item) => {
+          todayAppointments.map((item) => {
             const s = statusStyle[item.status] || statusStyle.scheduled;
             const isSelected = selectedId === item.id;
             const patientName = item.patients
