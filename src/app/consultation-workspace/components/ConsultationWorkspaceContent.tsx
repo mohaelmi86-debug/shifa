@@ -12,7 +12,6 @@ interface VitalSign {
   label: string;
   value: string;
   unit: string;
-  normal: boolean;
 }
 
 const sections: { key: EncounterSection; label: string; icon: string }[] = [
@@ -27,7 +26,16 @@ const sections: { key: EncounterSection; label: string; icon: string }[] = [
   { key: 'plan', label: 'Plan de soins', icon: 'CalendarDaysIcon' },
 ];
 
-const emptyVitals: VitalSign[] = [];
+const emptyVitals: VitalSign[] = [
+  { label: 'Tension artérielle', value: '', unit: 'mmHg' },
+  { label: 'Fréquence cardiaque', value: '', unit: 'bpm' },
+  { label: 'Température', value: '', unit: '°C' },
+  { label: 'Saturation O₂', value: '', unit: '%' },
+  { label: 'Fréquence respiratoire', value: '', unit: '/min' },
+  { label: 'Poids', value: '', unit: 'kg' },
+  { label: 'Taille', value: '', unit: 'cm' },
+  { label: 'IMC', value: '', unit: 'kg/m²' },
+];
 
 interface ConsultationPatient {
   id: string;
@@ -334,7 +342,7 @@ RÈGLES ABSOLUES:
         title: motif.trim() || 'Consultation — brouillon',
         content: {
           motif, anamnese,
-          vitals: vitals.map(v => ({ label: v.label, value: v.value, unit: v.unit })),
+          vitals: vitals.filter(v => v.value.trim()).map(v => ({ label: v.label, value: v.value.trim(), unit: v.unit })),
           examen, evaluation, diagnostic: diagnosis,
           medications: prescriptions.filter(rx => rx.drug.trim()).map(rx => ({
             drug: rx.drug, dosage: rx.dosage, frequency: rx.frequency, duration: rx.duration,
@@ -737,6 +745,7 @@ title="Signature désactivée en attente du circuit de validation sécurisé"
             {activeSection === 'constantes' && (
               <div className="rounded-2xl border p-5" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
                 <h3 className="font-bold mb-4" style={{ color: 'var(--foreground)' }}>Constantes vitales</h3>
+                <p className="text-xs mb-4" style={{ color: 'var(--muted-foreground)' }}>Saisissez uniquement les mesures réellement prises. Les champs laissés vides ne seront pas enregistrés.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   {vitals.map((vital, i) => (
                     <div key={vital.label} className="p-3 rounded-xl border" style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)' }}>
@@ -751,9 +760,7 @@ title="Signature désactivée en attente du circuit de validation sécurisé"
                         />
                         <span className="text-xs" style={{ color: 'var(--muted-foreground)' }}>{vital.unit}</span>
                       </div>
-                      <div className="w-full h-1 rounded-full mt-2" style={{ backgroundColor: vital.normal ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)' }}>
-                        <div className="h-full rounded-full w-3/4" style={{ backgroundColor: vital.normal ? '#10B981' : '#EF4444' }} />
-                      </div>
+                      <p className="text-[11px] mt-2" style={{ color: 'var(--muted-foreground)' }}>Valeur à renseigner</p>
                     </div>
                   ))}
                 </div>
