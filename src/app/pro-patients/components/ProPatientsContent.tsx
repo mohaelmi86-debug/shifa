@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import Icon from '@/components/ui/AppIcon';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
 interface Patient {
@@ -39,6 +40,7 @@ function formatDate(dateStr: string | null): string {
 }
 
 export default function ProPatientsContent() {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'stable' | 'suivi' | 'urgent'>('all');
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -284,8 +286,8 @@ export default function ProPatientsContent() {
                       <span className="px-2 py-0.5 rounded-full text-xs font-semibold" style={{ backgroundColor: st.bg, color: st.color }}>{st.label}</span>
                     </td>
                     <td className="px-4 py-3">
-                      <button className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-                        <Icon name="ChevronRightIcon" size={14} className="text-muted-foreground" />
+                      <button onClick={() => router.push('/consultation-workspace?patientId=' + encodeURIComponent(p.id))} className="p-1.5 rounded-lg hover:bg-muted transition-colors" title="Ouvrir le dossier et préparer une consultation">
+                        <Icon name="FolderOpenIcon" size={14} className="text-muted-foreground" />
                       </button>
                     </td>
                   </tr>
