@@ -75,6 +75,8 @@ export default function ConsultationWorkspaceContent() {
   const [patientLoading, setPatientLoading] = useState(true);
   const searchParams = useSearchParams();
   const patientId = searchParams.get('patientId');
+  const appointmentId = searchParams.get('appointmentId');
+  const [validatedAppointmentId, setValidatedAppointmentId] = useState<string | null>(null);
   const [prescriptions, setPrescriptions] = useState<PrescriptionLine[]>([
     { id: 'rx1', drug: '', dosage: '', frequency: '', duration: '' },
   ]);
@@ -126,6 +128,7 @@ export default function ConsultationWorkspaceContent() {
     const loadPatient = async () => {
       setPatientLoading(true);
       setPatient(null);
+      setValidatedAppointmentId(null);
       if (!patientId) {
         setPatientLoading(false);
         return;
@@ -138,6 +141,18 @@ export default function ConsultationWorkspaceContent() {
           .from('professionals').select('id').eq('user_id', user.id).maybeSingle();
         if (professionalError) throw professionalError;
         if (!professional) throw new Error('Profil professionnel introuvable.');
+        if (appointmentId) {
+          const { data: appointment, error: appointmentError } = await supabase
+            .from('appointments')
+            .select('id')
+            .eq('id', appointmentId)
+            .eq('professional_id', professional.id)
+            .eq('patient_id', patientId)
+            .maybeSingle();
+          if (appointmentError) throw appointmentError;
+          if (!appointment) throw new Error('Rendez-vous introuvable ou non attribué à votre compte professionnel.');
+          if (!cancelled) setValidatedAppointmentId(appointment.id);
+        }
         const { data: record, error: patientError } = await supabase
           .from('patients')
           .select('id, first_name, last_name, date_of_birth, shifa_id, blood_type')
@@ -166,7 +181,7 @@ export default function ConsultationWorkspaceContent() {
     };
     void loadPatient();
     return () => { cancelled = true; };
-  }, [patientId]);
+  }, [patientId, appointmentId]);
 
 
 
@@ -265,6 +280,7 @@ RÈGLES ABSOLUES:
       const { error: insertError } = await supabase.from('health_records').insert({
         patient_id: patient.id,
         professional_id: pro.id,
+        ...(validatedAppointmentId ? { appointment_id: validatedAppointmentId } : {}),
         record_type: 'consultation',
         title: motif.trim() || 'Consultation — brouillon',
         content: {
