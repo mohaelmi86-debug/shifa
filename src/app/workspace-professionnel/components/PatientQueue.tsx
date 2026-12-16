@@ -22,8 +22,14 @@ function Skeleton({ className = '' }: { className?: string }) {
 
 function calcAge(dob: string | null): string {
   if (!dob) return '—';
-  const diff = Date.now() - new Date(dob).getTime();
-  return `${Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25))} ans`;
+  const birthDate = new Date(dob);
+  if (Number.isNaN(birthDate.getTime())) return '—';
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const beforeBirthday = today.getMonth() < birthDate.getMonth() ||
+    (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate());
+  if (beforeBirthday) age -= 1;
+  return age >= 0 ? `${age} ans` : '—';
 }
 
 export default function PatientQueue() {
@@ -39,7 +45,7 @@ export default function PatientQueue() {
 
   const filtered = patients.filter(p =>
     `${p.first_name} ${p.last_name}`.toLowerCase().includes(search.toLowerCase()) ||
-    p.shifa_id.toLowerCase().includes(search.toLowerCase())
+    (p.shifa_id || '').toLowerCase().includes(search.toLowerCase())
   );
 
   const toggleSelect = (id: string) => {
@@ -121,13 +127,13 @@ export default function PatientQueue() {
                     <div className="flex items-center gap-2.5">
                       <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0"
                         style={{ background: 'linear-gradient(135deg, var(--shifa-blue), var(--shifa-cyan))' }}>
-                        {`${p.first_name[0] || ''}${p.last_name[0] || ''}`}
+                        {`${p.first_name?.[0] || ''}${p.last_name?.[0] || ''}`}
                       </div>
-                      <span className="font-semibold" style={{ color: 'var(--foreground)' }}>{p.first_name} {p.last_name}</span>
+                      <span className="font-semibold" style={{ color: 'var(--foreground)' }}>{p.first_name || ''} {p.last_name || ''}</span>
                     </div>
                   </td>
                   <td className="px-3 py-3">
-                    <span className="font-mono text-xs" style={{ color: 'var(--muted-foreground)' }}>{p.shifa_id}</span>
+                    <span className="font-mono text-xs" style={{ color: 'var(--muted-foreground)' }}>{p.shifa_id || '—'}</span>
                   </td>
                   <td className="px-3 py-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>{calcAge(p.date_of_birth)}</td>
                   <td className="px-3 py-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>
