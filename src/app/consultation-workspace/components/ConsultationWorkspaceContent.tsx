@@ -6,7 +6,7 @@ import Icon from '@/components/ui/AppIcon';
 import { useChat } from '@/lib/hooks/useChat';
 import toast from 'react-hot-toast';
 
-type EncounterSection = 'motif' | 'anamnese' | 'constantes' | 'examen' | 'evaluation' | 'prescription' | 'documents' | 'plan';
+type EncounterSection = 'historique' | 'motif' | 'anamnese' | 'constantes' | 'examen' | 'evaluation' | 'prescription' | 'documents' | 'plan';
 
 interface VitalSign {
   label: string;
@@ -16,6 +16,7 @@ interface VitalSign {
 }
 
 const sections: { key: EncounterSection; label: string; icon: string }[] = [
+  { key: 'historique', label: 'Historique', icon: 'ClockIcon' },
   { key: 'motif', label: 'Motif', icon: 'ChatBubbleBottomCenterTextIcon' },
   { key: 'anamnese', label: 'Anamnèse', icon: 'ClipboardDocumentListIcon' },
   { key: 'constantes', label: 'Constantes', icon: 'HeartIcon' },
@@ -38,6 +39,15 @@ interface ConsultationPatient {
   allergies: string[];
   activeTreatments: string[];
   avatar: string;
+}
+
+interface ClinicalHistoryRecord {
+  id: string;
+  record_type: string;
+  title: string;
+  content: Record<string, unknown> | null;
+  is_signed: boolean;
+  created_at: string;
 }
 
 interface PrescriptionLine {
@@ -73,6 +83,9 @@ export default function ConsultationWorkspaceContent() {
   const [vitals, setVitals] = useState(emptyVitals);
   const [patient, setPatient] = useState<ConsultationPatient | null>(null);
   const [patientLoading, setPatientLoading] = useState(true);
+  const [clinicalHistory, setClinicalHistory] = useState<ClinicalHistoryRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const searchParams = useSearchParams();
   const patientId = searchParams.get('patientId');
   const appointmentId = searchParams.get('appointmentId');
@@ -184,6 +197,42 @@ export default function ConsultationWorkspaceContent() {
   }, [patientId, appointmentId]);
 
 
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadClinicalHistory = async () => {
+      if (!patient?.id) {
+        setClinicalHistory([]);
+        return;
+      }
+      setHistoryLoading(true);
+      setHistoryError('');
+      try {
+        const supabase = createClient();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user) throw new Error('Session professionnelle requise.');
+        const { data: professional, error: professionalError } = await supabase
+          .from('professionals').select('id').eq('user_id', user.id).maybeSingle();
+        if (professionalError) throw professionalError;
+        if (!professional) throw new Error('Profil professionnel introuvable.');
+        const { data, error: historyQueryError } = await supabase
+          .from('health_records')
+          .select('id, record_type, title, content, is_signed, created_at')
+          .eq('patient_id', patient.id)
+          .eq('professional_id', professional.id)
+          .order('created_at', { ascending: false })
+          .limit(25);
+        if (historyQueryError) throw historyQueryError;
+        if (!cancelled) setClinicalHistory((data || []) as ClinicalHistoryRecord[]);
+      } catch (loadError) {
+        if (!cancelled) setHistoryError(loadError instanceof Error ? loadError.message : 'Impossible de charger l’historique.');
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
+      }
+    };
+    void loadClinicalHistory();
+    return () => { cancelled = true; };
+  }, [patient?.id]);
 
   const buildEncounterContext = () => {
     if (!patient) return 'Aucun patient sélectionné.';
@@ -597,6 +646,55 @@ title="Signature désactivée en attente du circuit de validation sécurisé"
                   </p>
                 </div>
               </div>
+            )}
+
+            {/* Authorized clinical history for this professional */}
+            {activeSection === 'historique' && (
+              <section className="rounded-2xl border p-5" style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}>
+                <div className="flex items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h3 className="font-bold" style={{ color: 'var(--foreground)' }}>Historique médical</h3>
+                    <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Enregistrements de ce patient accessibles à votre compte professionnel.</p>
+                  </div>
+                  <span className="text-xs rounded-full px-2.5 py-1" style={{ backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }}>{clinicalHistory.length} élément(s)</span>
+                </div>
+                {historyLoading ? (
+                  <p className="text-sm py-6 text-center" style={{ color: 'var(--muted-foreground)' }}>Chargement de l’historique…</p>
+                ) : historyError ? (
+                  <p className="text-sm py-4" role="alert" style={{ color: '#dc2626' }}>{historyError}</p>
+                ) : clinicalHistory.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Icon name="FolderOpenIcon" size={34} className="mx-auto mb-2 opacity-40" />
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Aucun antécédent enregistré ici</p>
+                    <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Aucun enregistrement clinique accessible n’a été trouvé pour ce patient et votre compte.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {clinicalHistory.map((record) => (
+                      <article key={record.id} className="rounded-xl border p-3" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--background)' }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>{record.title}</p>
+                            <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>
+                              {record.record_type.replaceAll('_', ' ')} · {new Date(record.created_at).toLocaleString('fr-FR')}
+                            </p>
+                          </div>
+                          <span className="text-xs rounded-full px-2 py-1" style={{
+                            backgroundColor: record.is_signed ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)',
+                            color: record.is_signed ? 'var(--shifa-green)' : 'var(--shifa-amber)',
+                          }}>{record.is_signed ? 'Signé' : 'Non signé'}</span>
+                        </div>
+                        {typeof record.content?.motif === 'string' && record.content.motif && (
+                          <p className="text-xs mt-2" style={{ color: 'var(--muted-foreground)' }}>Motif : {record.content.motif}</p>
+                        )}
+                        {typeof record.content?.diagnostic === 'string' && record.content.diagnostic && (
+                          <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Évaluation : {record.content.diagnostic}</p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
 
             {/* Section content */}
