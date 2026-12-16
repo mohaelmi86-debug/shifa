@@ -1,21 +1,14 @@
 'use client';
-import React, { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
+import React from 'react';
 import Icon from '@/components/ui/AppIcon';
 import { useSupabaseRealtime, useSupabaseCount } from '@/lib/hooks/useSupabaseRealtime';
-import { useAuth } from '@/contexts/AuthContext';
-
-const ConsultChart = dynamic(() => import('./ConsultChart'), { ssr: false });
 
 function Skeleton({ className = '' }: { className?: string }) {
   return <div className={`animate-pulse rounded bg-muted ${className}`} />;
 }
 
 export default function WorkspaceKPIs() {
-  const { user } = useAuth();
-
-  // Live: today's appointments for this professional
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Les résultats restent soumis aux politiques RLS Supabase.
   const { data: todayAppts, loading: l1 } = useSupabaseRealtime({
     table: 'appointments',
     orderBy: { column: 'scheduled_at', ascending: true },
@@ -63,18 +56,6 @@ export default function WorkspaceKPIs() {
       trend: 'Base de données',
       trendUp: true,
       loading: l3,
-    },
-    {
-      key: 'kpi-duree',
-      label: 'Durée moy. consultation',
-      value: '18',
-      sub: 'minutes par patient',
-      icon: 'ClockIcon',
-      color: 'var(--shifa-purple)',
-      bg: 'rgba(123, 94, 167, 0.06)',
-      trend: '-2 min vs sem.',
-      trendUp: false,
-      loading: false,
     },
     {
       key: 'kpi-resultats',
@@ -143,15 +124,6 @@ export default function WorkspaceKPIs() {
         ))}
       </div>
 
-      <div className="card-base mt-4">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold" style={{ color: 'var(--shifa-dark)' }}>Activité — 4 dernières semaines</h3>
-          <span className="text-xs" style={{ color: 'var(--muted-foreground)' }}>Consultations par jour</span>
-        </div>
-        <div className="h-36">
-          <ConsultChart />
-        </div>
-      </div>
     </div>
   );
 }
