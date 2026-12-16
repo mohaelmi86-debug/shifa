@@ -165,6 +165,21 @@ export default function PatientConsultationsContent() {
                   <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--foreground)' }}>{item.value as string}</p>
                 </div>
               ))}
+              {Array.isArray(selected.content?.vitals) && selected.content.vitals.length > 0 && (
+                <div className="mt-4">
+                  <p className="text-xs font-semibold mb-2" style={{ color: 'var(--muted-foreground)' }}>Constantes enregistrées</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(selected.content.vitals as Array<Record<string, unknown>>).map((vital, index) => (
+                      <div key={index} className="rounded-lg p-2" style={{ backgroundColor: 'var(--muted)' }}>
+                        <p className="text-[11px]" style={{ color: 'var(--muted-foreground)' }}>{typeof vital.label === 'string' ? vital.label : 'Mesure'}</p>
+                        <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>
+                          {typeof vital.value === 'string' || typeof vital.value === 'number' ? vital.value : '—'} {typeof vital.unit === 'string' ? vital.unit : ''}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {Array.isArray(selected.content?.medications) && selected.content.medications.length > 0 && (
                 <div className="mt-4">
                   <p className="text-xs font-semibold mb-2" style={{ color: 'var(--muted-foreground)' }}>Médicaments renseignés dans la consultation</p>
