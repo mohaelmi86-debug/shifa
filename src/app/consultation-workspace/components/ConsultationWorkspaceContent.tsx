@@ -250,8 +250,9 @@ export default function ConsultationWorkspaceContent() {
     parts.push(`Traitements actifs: ${patient.activeTreatments.length ? patient.activeTreatments.join(', ') : 'Non renseignés dans le dossier consulté — à vérifier.'}`);
     if (motif) parts.push(`Motif: ${motif}`);
     if (anamnese) parts.push(`Anamnèse: ${anamnese}`);
-    const vitalStr = vitals.map(v => `${v.label}: ${v.value} ${v.unit}`).join(', ');
-    parts.push(`Constantes: ${vitalStr}`);
+    const recordedVitals = vitals.filter(v => v.value.trim() !== '');
+    const vitalStr = recordedVitals.map(v => `${v.label}: ${v.value} ${v.unit}`).join(', ');
+    parts.push(`Constantes: ${vitalStr || 'Aucune constante renseignée dans cette consultation.'}`);
     if (examen) parts.push(`Examen clinique: ${examen}`);
     if (evaluation) parts.push(`Évaluation: ${evaluation}`);
     if (diagnosis) parts.push(`Diagnostic: ${diagnosis}`);
