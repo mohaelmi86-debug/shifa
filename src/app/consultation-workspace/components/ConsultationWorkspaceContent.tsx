@@ -246,8 +246,8 @@ export default function ConsultationWorkspaceContent() {
     if (!patient) return 'Aucun patient sélectionné.';
     const parts: string[] = [];
     parts.push(`Patient: ${patient.name}, ${patient.age}`);
-    parts.push(`Allergies: ${patient.allergies.join(', ')}`);
-    parts.push(`Traitements actifs: ${patient.activeTreatments.join(', ')}`);
+    parts.push(`Allergies: ${patient.allergies.length ? patient.allergies.join(', ') : 'Non renseignées dans le dossier consulté — à vérifier auprès du patient.'}`);
+    parts.push(`Traitements actifs: ${patient.activeTreatments.length ? patient.activeTreatments.join(', ') : 'Non renseignés dans le dossier consulté — à vérifier.'}`);
     if (motif) parts.push(`Motif: ${motif}`);
     if (anamnese) parts.push(`Anamnèse: ${anamnese}`);
     const vitalStr = vitals.map(v => `${v.label}: ${v.value} ${v.unit}`).join(', ');
@@ -422,6 +422,16 @@ RÈGLES ABSOLUES:
                   {patient.activeTreatments.map(t => (
                     <span key={t} className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,102,255,0.08)', color: 'var(--shifa-blue)' }}>{t}</span>
                   ))}
+                  {patient.allergies.length === 0 && (
+                    <span role="status" className="text-xs px-2 py-1 rounded-lg font-semibold" style={{ backgroundColor: 'rgba(245,158,11,0.12)', color: '#B45309' }}>
+                      Allergies non renseignées — vérifier avant prescription
+                    </span>
+                  )}
+                  {patient.activeTreatments.length === 0 && (
+                    <span className="text-xs px-2 py-1 rounded-lg" style={{ backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }}>
+                      Traitements actifs non renseignés
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
