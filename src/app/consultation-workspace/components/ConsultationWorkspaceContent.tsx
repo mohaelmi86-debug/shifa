@@ -171,6 +171,7 @@ export default function ConsultationWorkspaceContent() {
 
 
   const buildEncounterContext = () => {
+    if (!patient) return 'Aucun patient sélectionné.';
     const parts: string[] = [];
     parts.push(`Patient: ${patient.name}, ${patient.age}`);
     parts.push(`Allergies: ${patient.allergies.join(', ')}`);
