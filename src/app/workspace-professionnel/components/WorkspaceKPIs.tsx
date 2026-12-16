@@ -9,11 +9,16 @@ function Skeleton({ className = '' }: { className?: string }) {
 
 export default function WorkspaceKPIs() {
   // Les résultats restent soumis aux politiques RLS Supabase.
-  const { data: todayAppts, loading: l1 } = useSupabaseRealtime({
+  const { data: appointments, loading: l1 } = useSupabaseRealtime({
     table: 'appointments',
     orderBy: { column: 'scheduled_at', ascending: true },
     enabled: true,
   });
+
+  const todayKey = new Date().toDateString();
+  const todayAppts = appointments.filter((appointment: any) =>
+    new Date(appointment.scheduled_at).toDateString() === todayKey
+  );
 
   // Live: pending health records (results)
   const { data: pendingRecords, loading: l2 } = useSupabaseRealtime({
