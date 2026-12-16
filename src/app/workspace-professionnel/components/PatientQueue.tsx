@@ -1,5 +1,6 @@
 'use client';
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Icon from '@/components/ui/AppIcon';
 import { useSupabaseRealtime } from '@/lib/hooks/useSupabaseRealtime';
 
@@ -33,6 +34,7 @@ export default function PatientQueue({ onSelectPatient, selectedPatientId }: {
   onSelectPatient: (patient: Patient) => void;
   selectedPatientId?: string;
 }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const { data: patients, loading, error } = useSupabaseRealtime<Patient>({
@@ -75,7 +77,7 @@ export default function PatientQueue({ onSelectPatient, selectedPatientId }: {
               <td className="px-3 py-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>{calcAge(p.date_of_birth)}</td>
               <td className="px-3 py-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>{p.gender === 'male' ? 'M' : p.gender === 'female' ? 'F' : '—'}</td>
               <td className="px-3 py-3 text-xs" style={{ color: 'var(--muted-foreground)' }}>{p.phone || '—'}</td>
-              <td className="px-3 py-3"><button onClick={() => onSelectPatient(p)} className="btn-secondary text-xs px-3 py-1.5" aria-pressed={selectedPatientId === p.id}><Icon name="PlayIcon" size={13} /> {selectedPatientId === p.id ? 'Sélectionné' : 'Préparer'}</button></td>
+              <td className="px-3 py-3"><button onClick={() => { onSelectPatient(p); router.push('/consultation-workspace?patientId=' + encodeURIComponent(p.id)); }} className="btn-secondary text-xs px-3 py-1.5" aria-pressed={selectedPatientId === p.id}><Icon name="PlayIcon" size={13} /> Consulter</button></td>
             </tr>)}
           </tbody>
         </table>
