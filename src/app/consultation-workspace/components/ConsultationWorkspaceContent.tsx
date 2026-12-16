@@ -1,5 +1,7 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
 import Icon from '@/components/ui/AppIcon';
 import { useChat } from '@/lib/hooks/useChat';
 import toast from 'react-hot-toast';
@@ -24,14 +26,19 @@ const sections: { key: EncounterSection; label: string; icon: string }[] = [
   { key: 'plan', label: 'Plan de soins', icon: 'CalendarDaysIcon' },
 ];
 
-const mockVitals: VitalSign[] = [
-  { label: 'Tension artérielle', value: '128/82', unit: 'mmHg', normal: true },
-  { label: 'Fréquence cardiaque', value: '78', unit: 'bpm', normal: true },
-  { label: 'Température', value: '37.2', unit: '°C', normal: true },
-  { label: 'SpO2', value: '98', unit: '%', normal: true },
-  { label: 'Poids', value: '62', unit: 'kg', normal: true },
-  { label: 'Taille', value: '165', unit: 'cm', normal: true },
-];
+const emptyVitals: VitalSign[] = [];
+
+interface ConsultationPatient {
+  id: string;
+  name: string;
+  age: string;
+  shifaId: string;
+  dob: string;
+  bloodType: string;
+  allergies: string[];
+  activeTreatments: string[];
+  avatar: string;
+}
 
 interface PrescriptionLine {
   id: string;
@@ -63,12 +70,16 @@ export default function ConsultationWorkspaceContent() {
   const [examen, setExamen] = useState('');
   const [evaluation, setEvaluation] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
-  const [vitals, setVitals] = useState(mockVitals);
+  const [vitals, setVitals] = useState(emptyVitals);
+  const [patient, setPatient] = useState<ConsultationPatient | null>(null);
+  const [patientLoading, setPatientLoading] = useState(true);
+  const searchParams = useSearchParams();
+  const patientId = searchParams.get('patientId');
   const [prescriptions, setPrescriptions] = useState<PrescriptionLine[]>([
     { id: 'rx1', drug: '', dosage: '', frequency: '', duration: '' },
   ]);
   const [isSaving, setIsSaving] = useState(false);
-  const [isSigning, setIsSigning] = useState(false);
+  const [isSigning] = useState(false);
   const [savedDraft, setSavedDraft] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [aiMode, setAiMode] = useState<AIMode>('summary');
@@ -110,16 +121,54 @@ export default function ConsultationWorkspaceContent() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatHistory, response]);
 
-  const patient = {
-    name: 'Aïcha Diallo',
-    age: '33 ans',
-    shifaId: 'SH-2-225-FR-2025-7K4D',
-    dob: '12/03/1992',
-    bloodType: 'O+',
-    allergies: ['Pénicilline', 'AINS'],
-    activeTreatments: ['Metformine 500mg', 'Vitamine D3'],
-    avatar: 'AD',
-  };
+  useEffect(() => {
+    let cancelled = false;
+    const loadPatient = async () => {
+      setPatientLoading(true);
+      setPatient(null);
+      if (!patientId) {
+        setPatientLoading(false);
+        return;
+      }
+      try {
+        const supabase = createClient();
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        if (authError || !user) throw new Error('Session professionnelle requise.');
+        const { data: professional, error: professionalError } = await supabase
+          .from('professionals').select('id').eq('user_id', user.id).maybeSingle();
+        if (professionalError) throw professionalError;
+        if (!professional) throw new Error('Profil professionnel introuvable.');
+        const { data: record, error: patientError } = await supabase
+          .from('patients')
+          .select('id, first_name, last_name, date_of_birth, shifa_id, blood_type')
+          .eq('id', patientId).maybeSingle();
+        if (patientError) throw patientError;
+        if (!record) throw new Error('Patient introuvable ou accès non autorisé.');
+        const age = record.date_of_birth
+          ? Math.max(0, Math.floor((Date.now() - new Date(record.date_of_birth).getTime()) / 31557600000))
+          : null;
+        if (!cancelled) setPatient({
+          id: record.id,
+          name: [record.first_name, record.last_name].filter(Boolean).join(' ') || 'Patient',
+          age: age === null ? 'Âge non renseigné' : age + ' ans',
+          shifaId: record.shifa_id || '—',
+          dob: record.date_of_birth ? new Date(record.date_of_birth).toLocaleDateString('fr-FR') : '—',
+          bloodType: record.blood_type || 'Non renseigné',
+          allergies: [],
+          activeTreatments: [],
+          avatar: ((record.first_name?.[0] || '') + (record.last_name?.[0] || '')).toUpperCase() || 'P',
+        });
+      } catch (loadError: any) {
+        if (!cancelled) toast.error(loadError.message || 'Impossible de charger le patient.');
+      } finally {
+        if (!cancelled) setPatientLoading(false);
+      }
+    };
+    void loadPatient();
+    return () => { cancelled = true; };
+  }, [patientId]);
+
+
 
   const buildEncounterContext = () => {
     const parts: string[] = [];
@@ -202,112 +251,45 @@ RÈGLES ABSOLUES:
   };
 
   const handleSaveDraft = async () => {
+    if (!patient) { toast.error('Sélectionnez un patient avant toute sauvegarde.'); return; }
     setIsSaving(true);
     try {
-      const { createClient } = await import('@/lib/supabase/client');
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Non authentifié');
-
-      const { data: pro } = await supabase
-        .from('professionals')
-        .select('id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (pro) {
-        const content = {
-          motif,
-          anamnese,
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user) throw new Error('Session professionnelle requise.');
+      const { data: pro, error: proError } = await supabase
+        .from('professionals').select('id').eq('user_id', user.id).maybeSingle();
+      if (proError) throw proError;
+      if (!pro) throw new Error('Profil professionnel introuvable.');
+      const { error: insertError } = await supabase.from('health_records').insert({
+        patient_id: patient.id,
+        professional_id: pro.id,
+        record_type: 'consultation',
+        title: motif.trim() || 'Consultation — brouillon',
+        content: {
+          motif, anamnese,
           vitals: vitals.map(v => ({ label: v.label, value: v.value, unit: v.unit })),
-          examen,
-          evaluation,
-          diagnostic: diagnosis,
-          medications: prescriptions.filter(rx => rx.drug).map(rx => ({
+          examen, evaluation, diagnostic: diagnosis,
+          medications: prescriptions.filter(rx => rx.drug.trim()).map(rx => ({
             drug: rx.drug, dosage: rx.dosage, frequency: rx.frequency, duration: rx.duration,
           })),
-        };
-
-        await supabase.from('health_records').insert({
-          patient_id: null, // Would be set from appointment context
-          professional_id: pro.id,
-          record_type: 'consultation',
-          title: motif || 'Consultation',
-          content,
-          is_signed: false,
-          created_by: user.id,
-        });
-      }
-    } catch (err: any) {
-      console.log('Save draft error:', err.message);
+        },
+        is_signed: false,
+        created_by: user.id,
+      });
+      if (insertError) throw insertError;
+      setSavedDraft(true);
+      toast.success('Brouillon enregistré dans le dossier du patient.');
+      setTimeout(() => setSavedDraft(false), 3000);
+    } catch (saveError: any) {
+      toast.error(saveError.message || 'Échec de l’enregistrement.');
     } finally {
       setIsSaving(false);
-      setSavedDraft(true);
-      setTimeout(() => setSavedDraft(false), 3000);
     }
   };
 
-  const handleSign = async () => {
-    setIsSigning(true);
-    try {
-      const { createClient } = await import('@/lib/supabase/client');
-      const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Non authentifié');
-
-      const { data: pro } = await supabase
-        .from('professionals')
-        .select('id')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (pro) {
-        const content = {
-          motif,
-          anamnese,
-          vitals: vitals.map(v => ({ label: v.label, value: v.value, unit: v.unit })),
-          examen,
-          evaluation,
-          diagnostic: diagnosis,
-          medications: prescriptions.filter(rx => rx.drug).map(rx => ({
-            drug: rx.drug, dosage: rx.dosage, frequency: rx.frequency, duration: rx.duration,
-          })),
-        };
-
-        await supabase.from('health_records').insert({
-          patient_id: null,
-          professional_id: pro.id,
-          record_type: 'consultation',
-          title: motif || 'Consultation signée',
-          content,
-          is_signed: true,
-          signed_at: new Date().toISOString(),
-          signed_by: user.id,
-          created_by: user.id,
-        });
-
-        // Also save prescription if medications present
-        const meds = prescriptions.filter(rx => rx.drug);
-        if (meds.length > 0) {
-          await supabase.from('health_records').insert({
-            patient_id: null,
-            professional_id: pro.id,
-            record_type: 'prescription',
-            title: `Ordonnance — ${motif || 'Consultation'}`,
-            content: { medications: meds },
-            is_signed: true,
-            signed_at: new Date().toISOString(),
-            signed_by: user.id,
-            created_by: user.id,
-          });
-        }
-      }
-    } catch (err: any) {
-      console.log('Sign error:', err.message);
-    } finally {
-      setIsSigning(false);
-      alert('Consultation signée et clôturée. Dossier mis à jour.');
-    }
+  const handleSign = () => {
+    toast.error('La signature électronique sera activée après mise en place du processus de validation et de traçabilité.');
   };
 
   const addPrescriptionLine = () => {
@@ -328,6 +310,17 @@ RÈGLES ABSOLUES:
 
   const currentModeConfig = AI_MODES.find(m => m.key === aiMode)!;
   const displayedResult = aiMode === 'chat' ? '' : (isLoading ? response : (hasGeneratedForMode[aiMode] || ''));
+
+  if (patientLoading) {
+    return <div className="p-8 text-center text-sm" style={{ color: 'var(--muted-foreground)' }}>Chargement sécurisé du dossier patient…</div>;
+  }
+  if (!patient) {
+    return <div className="max-w-3xl mx-auto p-8 text-center">
+      <Icon name="UserCircleIcon" size={40} className="mx-auto mb-3 text-muted-foreground" />
+      <h2 className="font-bold" style={{ color: 'var(--foreground)' }}>Aucun patient sélectionné</h2>
+      <p className="text-sm mt-2" style={{ color: 'var(--muted-foreground)' }}>Ouvrez un patient depuis « Mes patients » pour préparer une consultation. Aucun dossier de démonstration n'est chargé.</p>
+    </div>;
+  }
 
   return (
     <div className="flex flex-col h-full" style={{ backgroundColor: 'var(--background)' }}>
@@ -385,7 +378,8 @@ RÈGLES ABSOLUES:
               </button>
               <button
                 onClick={handleSign}
-                disabled={isSigning}
+                disabled={true}
+title="Signature désactivée en attente du circuit de validation sécurisé"
                 className="btn-primary text-xs px-4 py-2 disabled:opacity-60"
               >
                 {isSigning ? <Icon name="ArrowPathIcon" size={14} className="animate-spin" /> : <Icon name="PencilSquareIcon" size={14} />}
