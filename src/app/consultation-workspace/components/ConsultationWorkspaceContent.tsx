@@ -683,7 +683,7 @@ title="Signature désactivée en attente du circuit de validation sécurisé"
                 ) : clinicalHistory.length === 0 ? (
                   <div className="text-center py-8">
                     <Icon name="FolderOpenIcon" size={34} className="mx-auto mb-2 opacity-40" />
-                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Aucun antécédent enregistré ici</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Aucun enregistrement clinique accessible</p>
                     <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Aucun enregistrement clinique accessible n’a été trouvé pour ce patient et votre compte.</p>
                   </div>
                 ) : (
@@ -706,7 +706,29 @@ title="Signature désactivée en attente du circuit de validation sécurisé"
                           <p className="text-xs mt-2" style={{ color: 'var(--muted-foreground)' }}>Motif : {record.content.motif}</p>
                         )}
                         {typeof record.content?.diagnostic === 'string' && record.content.diagnostic && (
-                          <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Évaluation : {record.content.diagnostic}</p>
+                          <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>Diagnostic renseigné : {record.content.diagnostic}</p>
+                        )}
+                        {[
+                          { label: 'Anamnèse', value: record.content?.anamnese },
+                          { label: 'Examen clinique', value: record.content?.examen },
+                          { label: 'Évaluation', value: record.content?.evaluation },
+                        ].filter((item) => typeof item.value === 'string' && item.value.trim()).map((item) => (
+                          <div key={item.label} className="mt-2">
+                            <p className="text-xs font-semibold" style={{ color: 'var(--muted-foreground)' }}>{item.label}</p>
+                            <p className="text-xs mt-0.5 whitespace-pre-wrap" style={{ color: 'var(--foreground)' }}>{item.value as string}</p>
+                          </div>
+                        ))}
+                        {Array.isArray(record.content?.vitals) && record.content.vitals.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-xs font-semibold mb-1" style={{ color: 'var(--muted-foreground)' }}>Constantes enregistrées</p>
+                            <div className="flex flex-wrap gap-2">
+                              {(record.content.vitals as Array<Record<string, unknown>>).map((vital, index) => (
+                                <span key={index} className="text-xs rounded-lg px-2 py-1" style={{ backgroundColor: 'var(--muted)', color: 'var(--foreground)' }}>
+                                  {typeof vital.label === 'string' ? vital.label : 'Mesure'} : {typeof vital.value === 'string' || typeof vital.value === 'number' ? vital.value : '—'} {typeof vital.unit === 'string' ? vital.unit : ''}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
                         )}
                       </article>
                     ))}
